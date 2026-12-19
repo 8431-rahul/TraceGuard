@@ -1,0 +1,419 @@
+version: "1.0"
+namespace: "traceguard"
+
+datasets:
+  raw.customers:
+    dataset_name: customers
+    path: data/raw/customers.csv
+    storage_layer: RAW
+    file_format: csv
+    business_output: false
+    description: "Immutable raw synthetic customer CSV records."
+
+  bronze.customers:
+    dataset_name: customers
+    path: data/bronze/customers.parquet
+    storage_layer: BRONZE
+    file_format: parquet
+    business_output: false
+    description: "Source-preserving Bronze Parquet copy of raw customers."
+
+  silver.customers:
+    dataset_name: customers
+    path: data/silver/customers.parquet
+    storage_layer: SILVER
+    file_format: parquet
+    business_output: false
+    description: "Type-standardized, non-null, deduplicated Silver customer records."
+
+  quarantine.customers:
+    dataset_name: customers_quarantine
+    path: data/quarantine/customers_quarantine.parquet
+    storage_layer: QUARANTINE
+    file_format: parquet
+    business_output: false
+    description: "Quarantined customer rows failing quality rules with _quarantine_reason."
+
+  raw.orders:
+    dataset_name: orders
+    path: data/raw/orders.csv
+    storage_layer: RAW
+    file_format: csv
+    business_output: false
+    description: "Immutable raw synthetic order CSV records."
+
+  bronze.orders:
+    dataset_name: orders
+    path: data/bronze/orders.parquet
+    storage_layer: BRONZE
+    file_format: parquet
+    business_output: false
+    description: "Source-preserving Bronze Parquet copy of raw orders."
+
+  silver.orders:
+    dataset_name: orders
+    path: data/silver/orders.parquet
+    storage_layer: SILVER
+    file_format: parquet
+    business_output: false
+    description: "Type-standardized, range-checked, deduplicated Silver order records."
+
+  quarantine.orders:
+    dataset_name: orders_quarantine
+    path: data/quarantine/orders_quarantine.parquet
+    storage_layer: QUARANTINE
+    file_format: parquet
+    business_output: false
+    description: "Quarantined order rows failing quality rules with _quarantine_reason."
+
+  gold.daily_revenue:
+    dataset_name: daily_revenue
+    path: data/gold/daily_revenue.parquet
+    storage_layer: GOLD
+    file_format: parquet
+    business_output: true
+    description: "Daily aggregated revenue, order volume, AOV, and active customers."
+
+pipelines:
+  customers_ingestion:
+    inputs:
+      - raw.customers
+    outputs:
+      - bronze.customers
+      - silver.customers
+    quarantine_outputs:
+      - quarantine.customers
+    depends_on_pipelines: []
+
+  orders_ingestion:
+    inputs:
+      - raw.orders
+    outputs:
+      - bronze.orders
+      - silver.orders
+    quarantine_outputs:
+      - quarantine.orders
+    depends_on_pipelines: []
+
+  daily_revenue_mart:
+    inputs:
+      - silver.customers
+      - silver.orders
+    outputs:
+      - gold.daily_revenue
+    quarantine_outputs: []
+    depends_on_pipelines:
+      - customers_ingestion
+      - orders_ingestion
+
+column_mappings:
+  # customers_ingestion: Raw -> Bronze (sanitize_for_bronze_parquet preserves raw schema/values)
+  - source_dataset: raw.customers
+    source_column: customer_id
+    target_dataset: bronze.customers
+    target_column: customer_id
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['customer_id']"
+    pipeline_name: customers_ingestion
+    evidence_source: "pipelines/customers_ingestion.py:46"
+
+  - source_dataset: raw.customers
+    source_column: customer_name
+    target_dataset: bronze.customers
+    target_column: customer_name
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['customer_name']"
+    pipeline_name: customers_ingestion
+    evidence_source: "pipelines/customers_ingestion.py:46"
+
+  - source_dataset: raw.customers
+    source_column: email
+    target_dataset: bronze.customers
+    target_column: email
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['email']"
+    pipeline_name: customers_ingestion
+    evidence_source: "pipelines/customers_ingestion.py:46"
+
+  - source_dataset: raw.customers
+    source_column: city
+    target_dataset: bronze.customers
+    target_column: city
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['city']"
+    pipeline_name: customers_ingestion
+    evidence_source: "pipelines/customers_ingestion.py:46"
+
+  - source_dataset: raw.customers
+    source_column: registration_date
+    target_dataset: bronze.customers
+    target_column: registration_date
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['registration_date']"
+    pipeline_name: customers_ingestion
+    evidence_source: "pipelines/customers_ingestion.py:46"
+
+  - source_dataset: raw.customers
+    source_column: customer_segment
+    target_dataset: bronze.customers
+    target_column: customer_segment
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['customer_segment']"
+    pipeline_name: customers_ingestion
+    evidence_source: "pipelines/customers_ingestion.py:46"
+
+  # customers_ingestion: Bronze/Raw -> Silver (DataQualityEngine._split_and_standardize)
+  - source_dataset: bronze.customers
+    source_column: customer_id
+    target_dataset: silver.customers
+    target_column: customer_id
+    transformation_type: FILTER
+    transformation_expression: "non_null + str.strip() + unique_key.duplicated(keep='first') filter"
+    pipeline_name: customers_ingestion
+    evidence_source: "quality/engine.py:540-596"
+
+  - source_dataset: bronze.customers
+    source_column: customer_name
+    target_dataset: silver.customers
+    target_column: customer_name
+    transformation_type: FILTER
+    transformation_expression: "non_null filter + str.strip()"
+    pipeline_name: customers_ingestion
+    evidence_source: "quality/engine.py:540-577"
+
+  - source_dataset: bronze.customers
+    source_column: email
+    target_dataset: silver.customers
+    target_column: email
+    transformation_type: FILTER
+    transformation_expression: "non_null filter + str.strip()"
+    pipeline_name: customers_ingestion
+    evidence_source: "quality/engine.py:540-577"
+
+  - source_dataset: bronze.customers
+    source_column: city
+    target_dataset: silver.customers
+    target_column: city
+    transformation_type: DIRECT_COPY
+    transformation_expression: "astype(str).str.strip()"
+    pipeline_name: customers_ingestion
+    evidence_source: "quality/engine.py:573-577"
+
+  - source_dataset: bronze.customers
+    source_column: registration_date
+    target_dataset: silver.customers
+    target_column: registration_date
+    transformation_type: CAST
+    transformation_expression: "pd.to_datetime(registration_date, errors='coerce', format='mixed', utc=True)"
+    pipeline_name: customers_ingestion
+    evidence_source: "quality/engine.py:561-566"
+
+  - source_dataset: bronze.customers
+    source_column: customer_segment
+    target_dataset: silver.customers
+    target_column: customer_segment
+    transformation_type: FILTER
+    transformation_expression: "non_null filter + str.strip()"
+    pipeline_name: customers_ingestion
+    evidence_source: "quality/engine.py:540-577"
+
+  # orders_ingestion: Raw -> Bronze
+  - source_dataset: raw.orders
+    source_column: order_id
+    target_dataset: bronze.orders
+    target_column: order_id
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['order_id']"
+    pipeline_name: orders_ingestion
+    evidence_source: "pipelines/orders_ingestion.py:46"
+
+  - source_dataset: raw.orders
+    source_column: customer_id
+    target_dataset: bronze.orders
+    target_column: customer_id
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['customer_id']"
+    pipeline_name: orders_ingestion
+    evidence_source: "pipelines/orders_ingestion.py:46"
+
+  - source_dataset: raw.orders
+    source_column: transaction_amount
+    target_dataset: bronze.orders
+    target_column: transaction_amount
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['transaction_amount']"
+    pipeline_name: orders_ingestion
+    evidence_source: "pipelines/orders_ingestion.py:46"
+
+  - source_dataset: raw.orders
+    source_column: order_status
+    target_dataset: bronze.orders
+    target_column: order_status
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['order_status']"
+    pipeline_name: orders_ingestion
+    evidence_source: "pipelines/orders_ingestion.py:46"
+
+  - source_dataset: raw.orders
+    source_column: payment_method
+    target_dataset: bronze.orders
+    target_column: payment_method
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['payment_method']"
+    pipeline_name: orders_ingestion
+    evidence_source: "pipelines/orders_ingestion.py:46"
+
+  - source_dataset: raw.orders
+    source_column: order_timestamp
+    target_dataset: bronze.orders
+    target_column: order_timestamp
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['order_timestamp']"
+    pipeline_name: orders_ingestion
+    evidence_source: "pipelines/orders_ingestion.py:46"
+
+  - source_dataset: raw.orders
+    source_column: merchant_id
+    target_dataset: bronze.orders
+    target_column: merchant_id
+    transformation_type: DIRECT_COPY
+    transformation_expression: "sanitize_for_bronze_parquet(raw_df)['merchant_id']"
+    pipeline_name: orders_ingestion
+    evidence_source: "pipelines/orders_ingestion.py:46"
+
+  # orders_ingestion: Bronze -> Silver
+  - source_dataset: bronze.orders
+    source_column: order_id
+    target_dataset: silver.orders
+    target_column: order_id
+    transformation_type: FILTER
+    transformation_expression: "non_null + str.strip() + unique_key.duplicated(keep='first') filter"
+    pipeline_name: orders_ingestion
+    evidence_source: "quality/engine.py:540-596"
+
+  - source_dataset: bronze.orders
+    source_column: customer_id
+    target_dataset: silver.orders
+    target_column: customer_id
+    transformation_type: FILTER
+    transformation_expression: "non_null filter + str.strip()"
+    pipeline_name: orders_ingestion
+    evidence_source: "quality/engine.py:540-577"
+
+  - source_dataset: bronze.orders
+    source_column: transaction_amount
+    target_dataset: silver.orders
+    target_column: transaction_amount
+    transformation_type: CAST
+    transformation_expression: "pd.to_numeric(..., float64) + range filter [0.01, 50000.0]"
+    pipeline_name: orders_ingestion
+    evidence_source: "quality/engine.py:549-589"
+
+  - source_dataset: bronze.orders
+    source_column: order_status
+    target_dataset: silver.orders
+    target_column: order_status
+    transformation_type: FILTER
+    transformation_expression: "non_null filter + str.strip()"
+    pipeline_name: orders_ingestion
+    evidence_source: "quality/engine.py:540-577"
+
+  - source_dataset: bronze.orders
+    source_column: payment_method
+    target_dataset: silver.orders
+    target_column: payment_method
+    transformation_type: DIRECT_COPY
+    transformation_expression: "astype(str).str.strip()"
+    pipeline_name: orders_ingestion
+    evidence_source: "quality/engine.py:573-577"
+
+  - source_dataset: bronze.orders
+    source_column: order_timestamp
+    target_dataset: silver.orders
+    target_column: order_timestamp
+    transformation_type: CAST
+    transformation_expression: "pd.to_datetime(order_timestamp, errors='coerce', format='mixed', utc=True)"
+    pipeline_name: orders_ingestion
+    evidence_source: "quality/engine.py:561-566"
+
+  - source_dataset: bronze.orders
+    source_column: merchant_id
+    target_dataset: silver.orders
+    target_column: merchant_id
+    transformation_type: DIRECT_COPY
+    transformation_expression: "astype(str).str.strip()"
+    pipeline_name: orders_ingestion
+    evidence_source: "quality/engine.py:573-577"
+
+  # daily_revenue_mart: Silver customers & Silver orders -> Gold daily_revenue (DuckDB)
+  - source_dataset: silver.orders
+    source_column: order_timestamp
+    target_dataset: gold.daily_revenue
+    target_column: order_date
+    transformation_type: CAST
+    transformation_expression: "CAST((o.order_timestamp AT TIME ZONE 'UTC') AS DATE)"
+    pipeline_name: daily_revenue_mart
+    evidence_source: "storage/parquet_io.py:51"
+
+  - source_dataset: silver.orders
+    source_column: order_id
+    target_dataset: gold.daily_revenue
+    target_column: transaction_count
+    transformation_type: AGGREGATION
+    transformation_expression: "CAST(COUNT(*) AS BIGINT) GROUP BY order_date"
+    pipeline_name: daily_revenue_mart
+    evidence_source: "storage/parquet_io.py:52-59"
+
+  - source_dataset: silver.orders
+    source_column: customer_id
+    target_dataset: gold.daily_revenue
+    target_column: transaction_count
+    transformation_type: JOIN
+    transformation_expression: "INNER JOIN silver.customers c ON o.customer_id = c.customer_id"
+    pipeline_name: daily_revenue_mart
+    evidence_source: "storage/parquet_io.py:57-58"
+
+  - source_dataset: silver.customers
+    source_column: customer_id
+    target_dataset: gold.daily_revenue
+    target_column: transaction_count
+    transformation_type: JOIN
+    transformation_expression: "INNER JOIN silver.customers c ON o.customer_id = c.customer_id"
+    pipeline_name: daily_revenue_mart
+    evidence_source: "storage/parquet_io.py:57-58"
+
+  - source_dataset: silver.orders
+    source_column: transaction_amount
+    target_dataset: gold.daily_revenue
+    target_column: daily_revenue
+    transformation_type: AGGREGATION
+    transformation_expression: "CAST(ROUND(SUM(o.transaction_amount), 2) AS DOUBLE)"
+    pipeline_name: daily_revenue_mart
+    evidence_source: "storage/parquet_io.py:53"
+
+  - source_dataset: silver.orders
+    source_column: transaction_amount
+    target_dataset: gold.daily_revenue
+    target_column: average_order_value
+    transformation_type: AGGREGATION
+    transformation_expression: "CAST(ROUND(AVG(o.transaction_amount), 2) AS DOUBLE)"
+    pipeline_name: daily_revenue_mart
+    evidence_source: "storage/parquet_io.py:54"
+
+  - source_dataset: silver.customers
+    source_column: customer_id
+    target_dataset: gold.daily_revenue
+    target_column: total_customers
+    transformation_type: AGGREGATION
+    transformation_expression: "CAST(COUNT(DISTINCT c.customer_id) AS BIGINT)"
+    pipeline_name: daily_revenue_mart
+    evidence_source: "storage/parquet_io.py:55"
+
+  - source_dataset: silver.orders
+    source_column: customer_id
+    target_dataset: gold.daily_revenue
+    target_column: total_customers
+    transformation_type: JOIN
+    transformation_expression: "INNER JOIN ON o.customer_id = c.customer_id"
+    pipeline_name: daily_revenue_mart
+    evidence_source: "storage/parquet_io.py:55-58"

@@ -1,0 +1,145 @@
+# TraceGuard Phase 2.1 — ML Reliability, Calibration & Source Isolation Configuration
+
+simulation:
+  default_days: 365
+  default_seed: 42
+  train_ratio: 0.60
+  calibration_ratio: 0.20
+  holdout_ratio: 0.20
+
+training:
+  min_normal_observations: 30
+  min_calibration_observations: 30
+  minimum_live_baseline_observations: 30
+  random_state: 42
+  model_version_prefix: v2.1
+
+detectors:
+  isolation_forest_enabled: true
+  statistical_enabled: true
+  business_metrics_enabled: true
+
+governance:
+  target_false_positive_rate: 0.05
+  default_status: ADVISORY_ONLY
+  policies:
+    customers_ingestion:
+      isolation_forest: ACTIVE
+      statistical_robust_z: ADVISORY_ONLY
+    orders_ingestion:
+      isolation_forest: ACTIVE
+      statistical_robust_z: ACTIVE
+    daily_revenue_mart:
+      isolation_forest: ACTIVE
+      statistical_robust_z: ADVISORY_ONLY
+      business_metrics_robust_z: ACTIVE
+
+provenance:
+  execution_observation_provenance: OBSERVED_LOCAL_EXECUTION
+  business_data_provenance: SYNTHETIC_DEMO
+
+isolation_forest:
+  n_estimators: 200
+  max_samples: auto
+  contamination: auto
+  false_positive_target: 0.05
+  calibration_quantile: 0.05
+  random_state: 42
+
+statistical_detector:
+  window_size: 28
+  min_observations: 14
+  min_weekday_observations: 4
+  weekday_aware: true
+  consecutive_anomaly_window: 2
+  robust_z_threshold: 3.5
+  zero_mad_std_floor: 0.000001
+  relative_tolerance_pct: 6.0
+  monitored_metrics:
+    - execution_duration_seconds
+    - records_read
+    - records_written
+    - null_percentage
+    - duplicate_percentage
+    - records_per_second
+    - output_input_ratio
+
+business_metrics_detector:
+  window_size: 28
+  min_observations: 14
+  min_weekday_observations: 4
+  weekday_aware: true
+  robust_z_threshold: 3.25
+  relative_tolerance_pct: 8.0
+  timezone_name: UTC
+  min_complete_day_coverage_hours: 18.0
+  min_complete_day_max_hour_utc: 21
+  monitored_metrics:
+    - total_revenue
+    - total_orders
+    - average_order_value
+    - failed_orders
+    - revenue_change_percentage
+    - order_volume_change_percentage
+
+severity_thresholds:
+  low_max_ratio: 1.25
+  medium_max_ratio: 1.75
+  high_max_ratio: 2.50
+  incident_min_severity: MEDIUM
+
+features:
+  rolling_baseline_window: 14
+  default_operational:
+    - log_records_read
+    - log_records_written
+    - log_execution_duration
+    - log_invalid_records
+    - null_percentage
+    - duplicate_percentage
+    - records_per_second
+    - output_input_ratio
+    - quality_failure_count
+    - records_read_change_percentage
+    - execution_duration_change_percentage
+    - schema_change_indicator
+  per_pipeline:
+    customers_ingestion:
+      - log_records_read
+      - log_records_written
+      - log_execution_duration
+      - log_invalid_records
+      - null_percentage
+      - duplicate_percentage
+      - records_per_second
+      - output_input_ratio
+      - quality_failure_count
+      - records_read_change_percentage
+      - execution_duration_change_percentage
+      - schema_change_indicator
+    orders_ingestion:
+      - log_records_read
+      - log_records_written
+      - log_execution_duration
+      - log_invalid_records
+      - null_percentage
+      - duplicate_percentage
+      - records_per_second
+      - output_input_ratio
+      - quality_failure_count
+      - records_read_change_percentage
+      - execution_duration_change_percentage
+      - schema_change_indicator
+    daily_revenue_mart:
+      - log_records_read
+      - log_records_written
+      - log_execution_duration
+      - log_invalid_records
+      - null_percentage
+      - duplicate_percentage
+      - records_per_second
+      - output_input_ratio
+      - quality_failure_count
+      - records_read_change_percentage
+      - execution_duration_change_percentage
+      - schema_change_indicator

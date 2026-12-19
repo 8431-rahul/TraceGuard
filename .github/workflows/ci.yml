@@ -1,0 +1,37 @@
+name: TraceGuard Offline CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  lint-and-offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.10"
+          cache: "pip"
+
+      - name: Install TraceGuard with pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run Ruff lint checks
+        run: ruff check src tests scripts
+
+      - name: Validate YAML configurations
+        run: |
+          python -c "from traceguard.config.loader import load_config; cfg = load_config(); print('CONFIG_OK:', list(cfg.pipelines_config.pipelines.keys()))"
+
+      - name: Run fast offline unit & integration tests (no Docker/Spark/LLM required)
+        run: |
+          pytest -m "not spark and not kafka_live and not ollama_live" -v

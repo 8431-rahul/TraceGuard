@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openlineage.io/spec/2-0-2/OpenLineage.json",
+  "title": "OpenLineage RunEvent Validation Schema (Bundled Offline Copy)",
+  "$defs": {
+    "BaseFacet": {
+      "type": "object",
+      "required": ["_producer", "_schemaURL"],
+      "properties": {
+        "_producer": { "type": "string", "format": "uri", "minLength": 1 },
+        "_schemaURL": { "type": "string", "format": "uri", "minLength": 1 }
+      },
+      "additionalProperties": true
+    },
+    "RunFacet": {
+      "allOf": [{ "$ref": "#/$defs/BaseFacet" }],
+      "type": "object",
+      "additionalProperties": true
+    },
+    "DatasetFacet": {
+      "allOf": [{ "$ref": "#/$defs/BaseFacet" }],
+      "type": "object",
+      "additionalProperties": true
+    },
+    "OutputDatasetFacet": {
+      "allOf": [{ "$ref": "#/$defs/BaseFacet" }],
+      "type": "object",
+      "additionalProperties": true
+    },
+    "SchemaDatasetFacet": {
+      "allOf": [{ "$ref": "#/$defs/DatasetFacet" }],
+      "type": "object",
+      "required": ["_producer", "_schemaURL", "fields"],
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "type": { "type": "string" },
+              "description": { "type": "string" }
+            },
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "OutputStatisticsOutputDatasetFacet": {
+      "allOf": [{ "$ref": "#/$defs/OutputDatasetFacet" }],
+      "type": "object",
+      "required": ["_producer", "_schemaURL", "rowCount"],
+      "properties": {
+        "rowCount": { "type": "integer", "minimum": 0 },
+        "size": { "type": "integer", "minimum": 0 },
+        "fileCount": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ErrorMessageRunFacet": {
+      "allOf": [{ "$ref": "#/$defs/RunFacet" }],
+      "type": "object",
+      "required": ["_producer", "_schemaURL", "message", "programmingLanguage"],
+      "properties": {
+        "message": { "type": "string" },
+        "programmingLanguage": { "type": "string", "minLength": 1 },
+        "stackTrace": { "type": "string" }
+      }
+    },
+    "TraceGuardMetadataRunFacet": {
+      "allOf": [{ "$ref": "#/$defs/RunFacet" }],
+      "type": "object",
+      "required": [
+        "_producer",
+        "_schemaURL",
+        "traceguard_run_id",
+        "lineage_run_id",
+        "execution_provenance",
+        "business_data_provenance"
+      ],
+      "properties": {
+        "traceguard_run_id": { "type": "string", "minLength": 1 },
+        "lineage_run_id": { "type": "string", "minLength": 1 },
+        "execution_provenance": { "type": "string", "minLength": 1 },
+        "business_data_provenance": { "type": "string", "minLength": 1 },
+        "injected_fault": { "type": ["string", "null"] }
+      }
+    },
+    "TraceGuardVersionDatasetFacet": {
+      "allOf": [{ "$ref": "#/$defs/DatasetFacet" }],
+      "type": "object",
+      "required": ["_producer", "_schemaURL", "dataset_version_id", "version_status"],
+      "properties": {
+        "dataset_version_id": { "type": "string", "minLength": 1 },
+        "version_status": {
+          "type": "string",
+          "enum": ["VALID", "INVALID", "PARTIAL", "QUARANTINED"]
+        },
+        "schema_fingerprint": { "type": ["string", "null"] },
+        "content_fingerprint": { "type": ["string", "null"] },
+        "business_data_provenance": { "type": ["string", "null"] }
+      }
+    },
+    "Run": {
+      "type": "object",
+      "required": ["runId"],
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "facets": {
+          "type": "object",
+          "properties": {
+            "errorMessage": { "$ref": "#/$defs/ErrorMessageRunFacet" },
+            "traceguard_metadata": { "$ref": "#/$defs/TraceGuardMetadataRunFacet" }
+          },
+          "additionalProperties": { "$ref": "#/$defs/RunFacet" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Job": {
+      "type": "object",
+      "required": ["namespace", "name"],
+      "properties": {
+        "namespace": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "facets": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/BaseFacet" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "InputDataset": {
+      "type": "object",
+      "required": ["namespace", "name"],
+      "properties": {
+        "namespace": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "facets": {
+          "type": "object",
+          "properties": {
+            "schema": { "$ref": "#/$defs/SchemaDatasetFacet" },
+            "traceguard_version": { "$ref": "#/$defs/TraceGuardVersionDatasetFacet" }
+          },
+          "additionalProperties": { "$ref": "#/$defs/DatasetFacet" }
+        },
+        "inputFacets": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/BaseFacet" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "OutputDataset": {
+      "type": "object",
+      "required": ["namespace", "name"],
+      "properties": {
+        "namespace": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "facets": {
+          "type": "object",
+          "properties": {
+            "schema": { "$ref": "#/$defs/SchemaDatasetFacet" },
+            "traceguard_version": { "$ref": "#/$defs/TraceGuardVersionDatasetFacet" }
+          },
+          "additionalProperties": { "$ref": "#/$defs/DatasetFacet" }
+        },
+        "outputFacets": {
+          "type": "object",
+          "properties": {
+            "outputStatistics": { "$ref": "#/$defs/OutputStatisticsOutputDatasetFacet" }
+          },
+          "additionalProperties": { "$ref": "#/$defs/OutputDatasetFacet" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "RunEvent": {
+      "type": "object",
+      "required": ["eventType", "eventTime", "run", "job", "producer", "schemaURL"],
+      "properties": {
+        "eventType": {
+          "type": "string",
+          "enum": ["START", "RUNNING", "COMPLETE", "ABORT", "FAIL", "OTHER"]
+        },
+        "eventTime": { "type": "string", "format": "date-time" },
+        "producer": { "type": "string", "format": "uri", "minLength": 1 },
+        "schemaURL": { "type": "string", "format": "uri", "minLength": 1 },
+        "run": { "$ref": "#/$defs/Run" },
+        "job": { "$ref": "#/$defs/Job" },
+        "inputs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/InputDataset" }
+        },
+        "outputs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OutputDataset" }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "$ref": "#/$defs/RunEvent"
+}

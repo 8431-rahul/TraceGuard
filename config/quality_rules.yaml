@@ -1,0 +1,126 @@
+datasets:
+  customers:
+    strict_schema: true
+    expected_schema:
+      customer_id: string
+      customer_name: string
+      email: string
+      city: string
+      registration_date: datetime
+      customer_segment: string
+    required_columns:
+      - customer_id
+      - customer_name
+      - email
+      - city
+      - registration_date
+      - customer_segment
+    unique_key: customer_id
+    non_null_columns:
+      - customer_id
+      - customer_name
+      - email
+      - customer_segment
+    null_thresholds:
+      warning_pct: 1.0
+      fail_pct: 5.0
+    duplicate_thresholds:
+      warning_pct: 0.5
+      fail_pct: 2.0
+    record_count:
+      warning_min: 4500
+      fail_min: 4000
+    numeric_ranges: {}
+
+  orders:
+    strict_schema: true
+    expected_schema:
+      order_id: string
+      customer_id: string
+      transaction_amount: float64
+      order_status: string
+      payment_method: string
+      order_timestamp: datetime
+      merchant_id: string
+    required_columns:
+      - order_id
+      - customer_id
+      - transaction_amount
+      - order_status
+      - payment_method
+      - order_timestamp
+      - merchant_id
+    unique_key: order_id
+    non_null_columns:
+      - order_id
+      - customer_id
+      - transaction_amount
+      - order_status
+      - order_timestamp
+    null_thresholds:
+      warning_pct: 1.0
+      fail_pct: 5.0
+    duplicate_thresholds:
+      warning_pct: 0.5
+      fail_pct: 2.0
+    record_count:
+      warning_min: 25000
+      fail_min: 20000
+    numeric_ranges:
+      transaction_amount:
+        min: 0.01
+        max: 50000.0
+        warning_outlier_pct: 0.5
+        fail_outlier_pct: 2.0
+
+  daily_revenue:
+    strict_schema: true
+    expected_schema:
+      order_date: date
+      transaction_count: int64
+      daily_revenue: float64
+      average_order_value: float64
+      total_customers: int64
+    required_columns:
+      - order_date
+      - transaction_count
+      - daily_revenue
+      - average_order_value
+      - total_customers
+    unique_key: order_date
+    non_null_columns:
+      - order_date
+      - transaction_count
+      - daily_revenue
+      - average_order_value
+      - total_customers
+    null_thresholds:
+      warning_pct: 0.0
+      fail_pct: 1.0
+    duplicate_thresholds:
+      warning_pct: 0.0
+      fail_pct: 0.5
+    record_count:
+      warning_min: 20
+      fail_min: 1
+    numeric_ranges:
+      transaction_count:
+        min: 1.0
+        max: 10000000.0
+        warning_outlier_pct: 0.0
+        fail_outlier_pct: 0.0
+      daily_revenue:
+        min: 0.0
+        max: 1000000000.0
+        warning_outlier_pct: 0.0
+        fail_outlier_pct: 0.0
+      average_order_value:
+        min: 0.01
+        max: 50000.0
+        warning_outlier_pct: 0.0
+        fail_outlier_pct: 0.0
+      total_customers:
+        min: 1.0
+        max: 10000000.0
+        warning_outlier_pct: 0.0
+        fail_outlier_pct: 0.0

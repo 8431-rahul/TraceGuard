@@ -1,0 +1,42 @@
+storage:
+  raw_dir: data/raw
+  staging_dir: data/staging
+  bronze_dir: data/bronze
+  silver_dir: data/silver
+  gold_dir: data/gold
+  quarantine_dir: data/quarantine
+  metadata_db: data/metadata/traceguard.db
+  logs_dir: logs
+
+generator:
+  default_seed: 42
+  default_days: 30
+  num_customers: 5000
+  num_orders: 30000
+
+pipelines:
+  customers_ingestion:
+    description: Ingest raw customer CSV into Bronze and validated Silver Parquet.
+    dataset_name: customers
+    source_file: customers.csv
+    bronze_file: customers.parquet
+    silver_file: customers.parquet
+    quarantine_file: customers_quarantine.parquet
+    depends_on: []
+
+  orders_ingestion:
+    description: Ingest raw order CSV into Bronze and validated Silver Parquet.
+    dataset_name: orders
+    source_file: orders.csv
+    bronze_file: orders.parquet
+    silver_file: orders.parquet
+    quarantine_file: orders_quarantine.parquet
+    depends_on: []
+
+  daily_revenue_mart:
+    description: Build Gold daily revenue and customer order analytics from Silver datasets.
+    dataset_name: daily_revenue
+    gold_file: daily_revenue.parquet
+    depends_on:
+      - customers_ingestion
+      - orders_ingestion

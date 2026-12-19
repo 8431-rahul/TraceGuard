@@ -1,0 +1,72 @@
+# TraceGuard Phase 6 — Local Kafka KRaft, Outbox, Consumer, Processor, & Archive Config
+kafka:
+  enabled: true
+  bootstrap_servers: "127.0.0.1:9092"
+  compose_file: "docker-compose.kafka.yml"
+  compose_profile: "streaming"
+  client_id: "traceguard-local-producer"
+  consumer_group: "traceguard-observability"
+  acks: "all"
+  enable_idempotence: true
+  request_timeout_ms: 3000
+  message_timeout_ms: 5000
+  broker_probe_timeout_ms: 350
+  max_retries: 3
+  retry_backoff_ms: 150
+  auto_dispatch_when_broker_online: false
+  bounded_queue_max_messages: 2000
+
+topics:
+  pipeline_events:
+    name: "traceguard.pipeline-events"
+    partitions: 2
+    replication_factor: 1
+    partition_key_field: "pipeline_name"
+  quality_events:
+    name: "traceguard.quality-events"
+    partitions: 2
+    replication_factor: 1
+    partition_key_field: "pipeline_name"
+  anomaly_events:
+    name: "traceguard.anomaly-events"
+    partitions: 2
+    replication_factor: 1
+    partition_key_field: "pipeline_name"
+  incident_events:
+    name: "traceguard.incident-events"
+    partitions: 2
+    replication_factor: 1
+    partition_key_field: "incident_id"
+  lineage_events:
+    name: "traceguard.lineage-events"
+    partitions: 2
+    replication_factor: 1
+    partition_key_field: "dataset_id"
+  recovery_events:
+    name: "traceguard.recovery-events"
+    partitions: 2
+    replication_factor: 1
+    partition_key_field: "incident_id"
+  dlq:
+    name: "traceguard.dlq"
+    partitions: 1
+    replication_factor: 1
+    partition_key_field: "event_id"
+
+outbox:
+  dispatch_batch_size: 100
+  max_dispatch_attempts: 5
+
+consumer:
+  poll_timeout_seconds: 0.5
+  max_messages_per_run: 500
+  max_processing_retries: 2
+  session_timeout_ms: 10000
+
+processor:
+  window_minutes: [1, 5, 10]
+  max_late_arrival_minutes: 60
+
+archive:
+  base_dir: "data/streaming/archive"
+  batch_size: 100

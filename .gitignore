@@ -1,0 +1,54 @@
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.installed.cfg
+*.egg
+dist/
+build/
+
+# Testing & linting caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment variables
+.env
+
+# Generated datasets, metadata databases, and logs
+data/raw/*.csv
+data/staging/*.csv
+data/staging/*.json
+data/bronze/*.parquet
+data/silver/*.parquet
+data/gold/*.parquet
+data/quarantine/*.parquet
+data/metadata/*.db
+data/metadata/*.db-wal
+data/metadata/*.db-shm
+data/metadata/lineage_events/
+data/recovery/
+logs/
+data/streaming/
+data/lakehouse/
+data/spark_benchmarks/
+.cache/
+
+# Trained ML model artifacts
+models/anomaly_detection/*.joblib
+models/anomaly_detection/*.pkl
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local runtime data and generated storage
+data/
+models/
+spark-warehouse/

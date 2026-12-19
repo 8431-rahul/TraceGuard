@@ -1,0 +1,76 @@
+# TraceGuard Phase 7A — Apache Spark 4.1.4 & Apache Iceberg 1.12.0 Lakehouse Configuration
+# All settings target single-machine local mode (local[2]) bounded for a 16 GB RAM laptop.
+
+spark:
+  spark_version: "4.1.4"
+  pyspark_version: "4.1.4"
+  scala_binary_version: "2.13"
+  java_min_version: 17
+  app_name: "TraceGuard-Lakehouse"
+  master: "local[2]"
+  driver_memory: "2g"
+  sql_shuffle_partitions: 4
+  default_parallelism: 2
+  adaptive_enabled: true
+  auto_broadcast_join_threshold_mb: 10
+  timezone: "UTC"
+  log_level: "WARN"
+  ui_enabled: false
+
+iceberg:
+  iceberg_version: "1.12.0"
+  runtime_coordinate: "org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.12.0"
+  catalog_name: "traceguard"
+  catalog_type: "hadoop"
+  warehouse_dir: "data/lakehouse/warehouse"
+  namespaces:
+    - "bronze"
+    - "silver"
+    - "gold"
+    - "streaming"
+  reserved_tables:
+    - "traceguard.streaming.pipeline_events"
+
+scale_data:
+  output_dir: "data/spark_benchmarks"
+  supported_order_counts: [100000, 250000, 500000, 1000000]
+  default_orders: 250000
+  default_customers_ratio: 0.10
+  min_customers: 5000
+  max_customers: 100000
+  chunk_size: 50000
+  days: 60
+  default_seed: 42
+
+benchmark:
+  default_orders: 250000
+  warmup_runs: 1
+  measured_trials: 3
+  report_dir: "data/lakehouse/benchmarks"
+  revenue_tolerance: 0.01
+  aov_tolerance: 0.01
+
+streaming:
+  connector_coordinate: "org.apache.spark:spark-sql-kafka-0-10_2.13:4.1.4"
+  kafka_clients_version: "3.9.1"
+  bootstrap_servers: "127.0.0.1:9092"
+  consumer_group_id: "traceguard-spark-iceberg"
+  topics:
+    - "traceguard.pipeline-events"
+    - "traceguard.quality-events"
+    - "traceguard.anomaly-events"
+    - "traceguard.incident-events"
+    - "traceguard.lineage-events"
+    - "traceguard.recovery-events"
+  starting_offsets: "latest"
+  backfill_starting_offsets: "earliest"
+  max_offsets_per_trigger: 200
+  trigger_interval_seconds: 10
+  fail_on_data_loss: true
+  watermark_delay_minutes: 10
+  checkpoint_base_dir: "data/lakehouse/checkpoints/kafka_to_iceberg"
+  query_name_events: "traceguard_kafka_to_iceberg_events"
+  query_name_metrics: "traceguard_kafka_to_iceberg_metrics_1m"
+  operational_events_table: "streaming.operational_events"
+  rejected_events_table: "streaming.rejected_events"
+  pipeline_metrics_1m_table: "streaming.pipeline_metrics_1m"

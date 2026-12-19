@@ -1,0 +1,81 @@
+# TraceGuard Phase 4 — Local AI & Retrieval-Augmented Generation Configuration
+ollama:
+  base_url: "http://127.0.0.1:11434"
+  llm_model: "qwen3:4b"
+  embedding_model: "nomic-embed-text"
+  candidate_llm_models:
+    - "qwen3:4b"
+  request_timeout_seconds: 600
+  max_context_tokens: 8192
+  max_output_tokens: 900
+  temperature: 0.1
+  max_concurrency: 1
+  max_embedding_input_chars: 3200
+  disable_thinking: true
+
+chunking:
+  target_tokens: 500
+  overlap_tokens: 70
+  chars_per_token_estimate: 4
+  deduplicate_chunks: true
+  per_type_target_tokens:
+    INCIDENT: 450
+    PIPELINE_RUN: 420
+    QUALITY_RESULT: 380
+    LINEAGE: 440
+    DATASET_VERSION: 350
+    ML_ANOMALY: 340
+    LOG_EVENT: 420
+    HISTORICAL_RESOLUTION: 320
+    PIPELINE_CONFIGURATION: 340
+    APPLICATION_DOCUMENTATION: 300
+
+retrieval:
+  top_k_lexical: 12
+  top_k_semantic: 12
+  final_context_documents: 6
+  min_similarity_threshold: 0.08
+  rrf_k: 60
+  enable_evidence_budget: true
+  context_char_budget: 4500
+  max_single_block_chars: 520
+  exact_incident_boost: 0.025
+  exact_run_boost: 0.020
+  dataset_match_boost: 0.012
+  pipeline_match_boost: 0.008
+  doc_penalty_multiplier: 0.35
+  max_docs_per_evidence_type:
+    INCIDENT: 1
+    PIPELINE_RUN: 1
+    QUALITY_RESULT: 2
+    ML_ANOMALY: 1
+    LINEAGE: 1
+    DATASET_VERSION: 1
+    HISTORICAL_RESOLUTION: 1
+    LOG_EVENT: 1
+    PIPELINE_CONFIGURATION: 1
+    APPLICATION_DOCUMENTATION: 1
+  evidence_type_weights:
+    INCIDENT: 0.050
+    PIPELINE_RUN: 0.042
+    QUALITY_RESULT: 0.036
+    ML_ANOMALY: 0.028
+    LINEAGE: 0.024
+    DATASET_VERSION: 0.018
+    LOG_EVENT: 0.014
+    HISTORICAL_RESOLUTION: 0.010
+    PIPELINE_CONFIGURATION: 0.006
+    APPLICATION_DOCUMENTATION: 0.002
+
+redaction:
+  enabled: true
+  redact_emails: true
+  redact_phones: true
+  redact_api_keys: true
+  custom_patterns: []
+
+safety:
+  read_only_mode: true
+  max_log_lines_scanned: 1500
+  max_repair_attempts: 1
+  store_raw_response: true

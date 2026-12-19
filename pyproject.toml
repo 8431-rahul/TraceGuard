@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=69.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "traceguard"
+version = "0.1.0"
+description = "TraceGuard - AI-Powered Data Observability & Intelligent Recovery Platform (Phase 1 MVP)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pandas==3.1.2",
+    "pyarrow==26.0.1",
+    "duckdb==2.0.1",
+    "pydantic==2.14.4",
+    "pyyaml==6.0.4",
+    "streamlit==1.68.0",
+    "plotly==7.2.0",
+    "typer==0.29.3",
+    "faker==40.69.0",
+    "numpy==2.5.5",
+    "scikit-learn==1.10.0",
+    "joblib==1.6.0",
+    "jsonschema==4.26.0",
+    "confluent-kafka==2.16.2",
+    "pyspark==4.1.4",
+    "requests==2.34.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+]
+
+[project.scripts]
+traceguard = "traceguard.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"traceguard.lineage" = ["schemas/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "unit: Fast deterministic unit tests requiring no Spark, Kafka, or Ollama",
+    "integration: Multi-component local integration tests (SQLite, DuckDB, recovery, lineage)",
+    "spark: PySpark + Iceberg local JVM integration tests",
+    "kafka_live: Requires running local Kafka KRaft broker at 127.0.0.1:9092",
+    "ollama_live: Requires running local Ollama server at 127.0.0.1:11434",
+    "end_to_end: Full cross-phase lifecycle validation tests",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP"]
