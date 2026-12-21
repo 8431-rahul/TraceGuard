@@ -273,7 +273,7 @@ def system_health(
     cfg = _load_or_exit(project_root)
     report = collect_system_health(cfg, min_free_gb_warning=min_free_gb)
     if json_output:
-        console.print(report.model_dump_json(indent=2))
+        typer.echo(report.model_dump_json(indent=2))
         return
 
     table = Table(

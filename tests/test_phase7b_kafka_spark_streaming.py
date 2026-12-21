@@ -27,7 +27,11 @@ from traceguard.cli import app as main_cli_app
 from traceguard.config.loader import TraceGuardConfig, load_config
 from traceguard.metadata.database import initialize_database
 from traceguard.metadata.lineage_repository import LineageMetadataRepository
-from traceguard.spark_engine.config import STREAMING_ICEBERG_TABLES
+from traceguard.spark_engine.config import (
+    KAFKA_CONNECTOR_JARS,
+    STREAMING_ICEBERG_TABLES,
+    SparkResolvedPaths,
+)
 from traceguard.spark_engine.iceberg_catalog import IcebergCatalogManager
 from traceguard.spark_engine.kafka_source import (
     create_kafka_streaming_source,
@@ -125,7 +129,9 @@ def _init_isolated_cfg(tmp_path: Path) -> TraceGuardConfig:
 # ==============================================================================
 
 
-def test_topic_subscription_and_dlq_exclusion(tmp_path: Path) -> None:
+def test_topic_subscription_and_dlq_exclusion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     cfg = _init_isolated_cfg(tmp_path)
     topics = resolve_operational_topics(cfg)
     assert len(topics) == 6
@@ -133,9 +139,62 @@ def test_topic_subscription_and_dlq_exclusion(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="DLQ"):
         resolve_operational_topics(cfg, [cfg.streaming_config.topics.dlq.name])
 
-    prereqs = inspect_streaming_prerequisites(cfg)
+    mock_offline_broker = BrokerStatus(
+        available=False,
+        bootstrap_servers="127.0.0.1:9092",
+        connection_state="OFFLINE",
+        cluster_id=None,
+        topics=[],
+        consumer_groups=[],
+        message="Mocked offline broker",
+    )
+    mock_runtime = {
+        "ready": True,
+        "streaming_jars_ready": True,
+        "kafka_connector_coordinate": cfg.spark_config.streaming.connector_coordinate,
+        "kafka_connector_jars": {name: True for name in KAFKA_CONNECTOR_JARS},
+    }
+    with (
+        patch(
+            "traceguard.spark_engine.kafka_source.inspect_spark_runtime_status",
+            return_value=mock_runtime,
+        ),
+        patch(
+            "traceguard.spark_engine.kafka_source.TopicAdminService.get_broker_status",
+            return_value=mock_offline_broker,
+        ),
+    ):
+        prereqs = inspect_streaming_prerequisites(cfg)
+
     assert prereqs["streaming_jars_ready"] is True
     assert prereqs["consumer_group_id"] == "traceguard-spark-iceberg"
+    assert len(prereqs["topics"]) == 6
+    assert cfg.streaming_config.topics.dlq.name not in prereqs["topics"]
+
+    # Ensure real inspect_streaming_prerequisites still reports False when JARs are missing
+    missing_paths = SparkResolvedPaths(
+        warehouse_dir=(tmp_path / "data" / "lakehouse" / "warehouse").resolve(),
+        warehouse_uri=(tmp_path / "data" / "lakehouse" / "warehouse").resolve().as_uri(),
+        iceberg_jar=tmp_path / "missing" / "iceberg.jar",
+        bare_local_fs_jar=tmp_path / "missing" / "bare.jar",
+        kafka_connector_jars=tuple(tmp_path / "missing" / n for n in KAFKA_CONNECTOR_JARS),
+        checkpoint_base_dir=(tmp_path / "data" / "lakehouse" / "checkpoints").resolve(),
+        quarantine_dir=(tmp_path / "data" / "lakehouse" / "quarantine").resolve(),
+        benchmarks_data_dir=(tmp_path / "data" / "spark_benchmarks").resolve(),
+        benchmark_reports_dir=(tmp_path / "data" / "lakehouse" / "benchmarks").resolve(),
+    )
+    monkeypatch.setattr(
+        "traceguard.spark_engine.runtime.resolve_spark_paths",
+        lambda _c: missing_paths,
+    )
+    with patch(
+        "traceguard.spark_engine.kafka_source.TopicAdminService.get_broker_status",
+        return_value=mock_offline_broker,
+    ):
+        real_missing_prereqs = inspect_streaming_prerequisites(cfg)
+
+    assert real_missing_prereqs["spark_ready"] is False
+    assert real_missing_prereqs["streaming_jars_ready"] is False
 
 
 def test_parser_accepts_valid_event_and_preserves_provenance_and_coords() -> None:

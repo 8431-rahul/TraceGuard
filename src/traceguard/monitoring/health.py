@@ -470,7 +470,7 @@ def _check_ollama_and_models(
             component="ollama_service",
             category="Local AI & RAG",
             status=HealthStatus.OFFLINE,
-            summary=st.error_message or f"Ollama offline at {o_cfg.base_url}.",
+            summary=st.status_message or f"Ollama offline at {o_cfg.base_url}.",
             latency_ms=lat,
         )
         return (

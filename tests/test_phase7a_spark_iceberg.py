@@ -18,7 +18,12 @@ from traceguard.generators.synthetic_data import generate_demo_data
 from traceguard.metadata.database import initialize_database
 from traceguard.metadata.lineage_repository import LineageMetadataRepository
 from traceguard.pipelines.runner import run_all_pipelines
-from traceguard.spark_engine.config import ICEBERG_TABLES, resolve_spark_paths
+from traceguard.spark_engine.config import (
+    ICEBERG_TABLES,
+    KAFKA_CONNECTOR_JARS,
+    SparkResolvedPaths,
+    resolve_spark_paths,
+)
 from traceguard.spark_engine.iceberg_catalog import IcebergCatalogManager
 from traceguard.spark_engine.metrics import SparkMetadataRepository
 from traceguard.spark_engine.runtime import check_java_runtime, inspect_spark_runtime_status
@@ -67,27 +72,109 @@ def test_spark_config_loaded_and_paths_resolved(tmp_path: Path) -> None:
     assert cfg.spark_config.spark.driver_memory == "2g"
     assert cfg.spark_config.spark.sql_shuffle_partitions == 4
     assert cfg.spark_config.iceberg.catalog_name == "traceguard"
+    assert cfg.spark_config.iceberg.catalog_type == "hadoop"
     assert cfg.spark_config.iceberg.iceberg_version == "1.12.0"
     assert 250_000 in cfg.spark_config.scale_data.supported_order_counts
 
     paths = resolve_spark_paths(cfg)
+    expected_wh = (tmp_path / "data" / "lakehouse" / "warehouse").resolve()
+    assert paths.warehouse_dir == expected_wh
+    assert paths.warehouse_uri == expected_wh.as_uri()
     assert paths.warehouse_uri.startswith("file:///")
-    assert paths.iceberg_jar.is_file()
-    assert paths.bare_local_fs_jar.is_file()
+    assert paths.iceberg_jar.name == "org.apache.iceberg_iceberg-spark-runtime-4.1_2.13-1.12.0.jar"
+    assert paths.bare_local_fs_jar.name == "hadoop-bare-naked-local-fs-0.1.0.jar"
+    assert tuple(p.name for p in paths.kafka_connector_jars) == KAFKA_CONNECTOR_JARS
 
 
-def test_java_and_runtime_diagnostics(tmp_path: Path) -> None:
+def test_java_and_runtime_diagnostics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     shutil.copytree(PROJECT_ROOT / "config", tmp_path / "config")
     cfg = load_config(tmp_path)
+
+    # Verify check_java_runtime parsing deterministically without requiring host Java
+    class _FakeProc:
+        returncode = 0
+        stdout = ""
+        stderr = 'openjdk version "21.0.5" 2024-10-15 LTS\nOpenJDK Runtime Environment'
+
+    monkeypatch.setattr(
+        "traceguard.spark_engine.runtime.subprocess.run",
+        lambda *a, **k: _FakeProc(),
+    )
     java_info = check_java_runtime(min_version=17)
     assert java_info["available"] is True
-    assert int(java_info["major_version"]) >= 17
+    assert java_info["major_version"] == 21
 
-    rt = inspect_spark_runtime_status(cfg)
-    assert rt["ready"] is True
-    assert rt["pyspark_version"] == "4.1.4"
-    assert rt["bare_local_fs_jar_exists"] is True
-    assert rt["iceberg_jar_exists"] is True
+    # Prepare isolated temporary JAR paths independent of host ~/.ivy2.5.2 or .cache
+    ivy_dir = tmp_path / "ivy_jars"
+    cache_dir = tmp_path / "spark_jars"
+    ivy_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    iceberg_jar = ivy_dir / "org.apache.iceberg_iceberg-spark-runtime-4.1_2.13-1.12.0.jar"
+    bare_jar = cache_dir / "hadoop-bare-naked-local-fs-0.1.0.jar"
+    kafka_jars = tuple(cache_dir / name for name in KAFKA_CONNECTOR_JARS)
+
+    fake_paths = SparkResolvedPaths(
+        warehouse_dir=(tmp_path / "data" / "lakehouse" / "warehouse").resolve(),
+        warehouse_uri=(tmp_path / "data" / "lakehouse" / "warehouse").resolve().as_uri(),
+        iceberg_jar=iceberg_jar,
+        bare_local_fs_jar=bare_jar,
+        kafka_connector_jars=kafka_jars,
+        checkpoint_base_dir=(tmp_path / "data" / "lakehouse" / "checkpoints").resolve(),
+        quarantine_dir=(tmp_path / "data" / "lakehouse" / "quarantine").resolve(),
+        benchmarks_data_dir=(tmp_path / "data" / "spark_benchmarks").resolve(),
+        benchmark_reports_dir=(tmp_path / "data" / "lakehouse" / "benchmarks").resolve(),
+    )
+    monkeypatch.setattr(
+        "traceguard.spark_engine.runtime.resolve_spark_paths",
+        lambda _c: fake_paths,
+    )
+    monkeypatch.setattr(
+        "traceguard.spark_engine.runtime.importlib.metadata.version",
+        lambda pkg: {"pyspark": "4.1.4", "py4j": "0.10.9.9"}[pkg],
+    )
+
+    # 1. Complete prerequisites -> ready=True and streaming_jars_ready=True
+    for jar in (iceberg_jar, bare_jar, *kafka_jars):
+        jar.write_bytes(b"placeholder-jar")
+
+    rt_ok = inspect_spark_runtime_status(cfg)
+    assert rt_ok["ready"] is True
+    assert rt_ok["streaming_jars_ready"] is True
+    assert rt_ok["pyspark_version"] == "4.1.4"
+    assert rt_ok["py4j_version"] == "0.10.9.9"
+    assert rt_ok["bare_local_fs_jar_exists"] is True
+    assert rt_ok["iceberg_jar_exists"] is True
+    assert rt_ok["missing_prerequisites"] == []
+
+    # 2. Missing Iceberg JAR -> ready=False with clear diagnostic
+    iceberg_jar.unlink()
+    rt_no_iceberg = inspect_spark_runtime_status(cfg)
+    assert rt_no_iceberg["ready"] is False
+    assert rt_no_iceberg["streaming_jars_ready"] is False
+    assert rt_no_iceberg["iceberg_jar_exists"] is False
+    assert any(
+        "Missing Iceberg runtime JAR" in msg and iceberg_jar.name in msg
+        for msg in rt_no_iceberg["missing_prerequisites"]
+    )
+
+    # 3. Missing one or more Kafka connector JARs -> streaming_jars_ready=False & named
+    iceberg_jar.write_bytes(b"placeholder-jar")
+    missing_kafka = (kafka_jars[1], kafka_jars[2])
+    for jar in missing_kafka:
+        jar.unlink()
+
+    rt_no_kafka = inspect_spark_runtime_status(cfg)
+    assert rt_no_kafka["ready"] is True
+    assert rt_no_kafka["streaming_jars_ready"] is False
+    for jar in missing_kafka:
+        assert rt_no_kafka["kafka_connector_jars"][jar.name] is False
+        assert any(
+            "Missing Kafka connector JAR" in msg and jar.name in msg
+            for msg in rt_no_kafka["missing_prerequisites"]
+        )
 
 
 def test_scale_generator_validation_and_chunked_output(tmp_path: Path) -> None:
