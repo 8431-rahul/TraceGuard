@@ -148,9 +148,26 @@ py -3.12 -m venv .venv
 
 ---
 
-## 8. Screenshots, Testing Summary, Hardware & Limitations
+## Dashboard Screenshots
 
-- **Dashboard Screenshots Guide**: Capture real Control Center screenshots into [docs/screenshots/](docs/screenshots/README.md) (`01_overview_and_pipeline_status.png` through `09_unified_system_health.png`).
+Genuine screenshots captured at `1600x1000` from the locally executed **TraceGuard Data Operations Control Center** (see [docs/screenshots/README.md](docs/screenshots/README.md) for all `10` captures):
+
+| Main Dashboard | Anomaly Detection |
+|---|---|
+| ![TraceGuard Main Dashboard](docs/screenshots/01_main_dashboard.png) | ![TraceGuard Anomaly Detection](docs/screenshots/04_anomaly_detection.png) |
+
+| Data Lineage | AI Incident Investigation |
+|---|---|
+| ![TraceGuard Data Lineage](docs/screenshots/05_data_lineage.png) | ![TraceGuard AI Incident Investigation](docs/screenshots/06_ai_incident_investigation.png) |
+
+| Spark & Iceberg Lakehouse | Unified System Health |
+|---|---|
+| ![TraceGuard Spark and Iceberg](docs/screenshots/09_spark_iceberg.png) | ![TraceGuard System Health](docs/screenshots/10_system_health.png) |
+
+---
+
+## 8. Testing Summary, Hardware & Limitations
+
 - **Testing & CI Organization**: Pytest markers (`unit`, `integration`, `spark`, `kafka_live`, `ollama_live`, `end_to_end`) power fast offline CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) via `pytest -m "not spark and not kafka_live and not ollama_live"` and full local validation including Spark, Iceberg, live Kafka, E2E, failure resilience, and `AppTest`.
 - **Hardware Requirements & Known Limitations**:
   1. Single-machine `local[2]` Spark JVM execution—not a multi-node distributed cluster.
